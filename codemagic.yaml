@@ -54,7 +54,6 @@ workflows:
           ditto -c -k --keepParent Payload "Temperature-unsigned.ipa"
           echo "Artifacts:"
           ls -la
-
      
    artifacts:
       - build/*.ipa
