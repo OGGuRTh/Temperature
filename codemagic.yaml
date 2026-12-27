@@ -1,0 +1,95 @@
+# Codemagic configuration for Temperature (ANE kernel r/w, iOS 27.0-27.2.1).
+#
+# Target of this port: iPhone 15,4 (iPhone 15, board iphone15b)
+#                      iOS 27.0.1 (build 24A446)
+#
+# The project is a plain Xcode (Objective-C) app. This workflow builds the
+# device (.app) bundle with code signing disabled, ad-hoc signs, and packs a
+# .ipa for sideloading (Sideloadly / AltStore / TrollStore). The profile is
+# selected at runtime from hw.machine + kern.osversion, so the same binary
+# builds for every Terminus target; only the on-device validation decides
+# whether the profile is :candidate or :runtime-validated.
+#
+#   * To auto-start KRW on launch, add launch argument "--auto" to the scheme
+#     or pass it at install time. Additional flags are honoured:
+#       --kaslr-only            only resolve/cache the KASLR slide for this boot
+#       --krw-proof             run the standard proof during init
+#       --fast-bulk-rw-proof    run the bulk proof during init
+#       --kaslr-timeout=<sec>   cap the KASLR disclosure (default 60 s)
+#
+#   * First KASLR run downloads the exact kernelcache from Apple's CDN
+#     (libgrabkernel2). For offline runs, add a bundled resource named
+#     "kernelcache.iphone15,4" (a Mach-O fileset, e.g. the decrypted
+#     27.0.1 kernelcache) to the app bundle.
+#
+#   * To sign with a personal Apple team instead of ad-hoc, export your
+#     certificate file / private key / profile in Codemagic and use the
+#     "xcode-project" sign step instead of CODE_SIGNING_ALLOWED=NO.
+
+workflows:
+  temperature-ios:
+    name: Temperature — iPhone15,4 · 24A446
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      vars:
+        PROJECT_PATH: Temperature.xcodeproj
+        TARGET_NAME: Temperature
+        PRODUCT_NAME: Temperature
+        BUNDLE_ID: com.0xjohnny.Temperature
+        # Scheme is shared at Terminus.xcodeproj/xcshareddata/xcschemes.
+    scripts:
+      - name: Show project targets / SDK
+        script: |
+          xcodebuild -version
+          xcodebuild -project "$PROJECT_PATH" -list
+
+      - name: Build device app (Release, arm64e, unsigned)
+        script: |
+          set -e
+          rm -rf build
+          xcodebuild -project "$PROJECT_PATH" \
+            -scheme "$TARGET_NAME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64e \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+          APP="build/DerivedData/Build/Products/Release-iphoneos/$PRODUCT_NAME.app"
+          [ -d "$APP" ] || { echo "no .app produced"; exit 1; }
+          cp -R "$APP" "build/$PRODUCT_NAME.app"
+
+      - name: Ad-hoc sign for sideloading
+        script: |
+          set -e
+          # Stable bundle id + ad-hoc signature. Sideloadly/AltStore re-sign
+          # with your Apple ID; TrollStore re-signs on install.
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" \
+              "build/$PRODUCT_NAME.app/Info.plist" || true
+          codesign --force --sign - --timestamp=none "build/$PRODUCT_NAME.app"
+
+      - name: Package .ipa
+        script: |
+          set -e
+          mkdir -p build/Payload
+          cp -R "build/$PRODUCT_NAME.app" build/Payload/
+          cd build
+          ditto -c -k --keepParent Payload "Temperature-24A446-unsigned.ipa"
+          echo "Artifacts:"
+          ls -la
+
+    artifacts:
+      - build/*.ipa
+      - build/*.app
+
+    publishing:
+      email:
+        recipients: []
+        notify:
+          success: false
+          failure: false
