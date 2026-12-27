@@ -4,7 +4,7 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Build with Generic Destination
+      - name: Temperature
         script: |
           xcodebuild build \
             -project "Temperature.xcodeproj" \
