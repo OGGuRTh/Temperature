@@ -1,9 +1,6 @@
 workflows:
-  # Official Codemagic "quick launch" form: build for the iOS simulator.
-  # The produced .app lands in the build artifacts (browser) and can be run
-  # on a simulator inside the macOS VM (VNC) or handed to the main workflow.
   simulator-workflow:
-    name: Build for simulator
+    name: Temperature
     environment:
       xcode: latest
     scripts:
